@@ -9,6 +9,7 @@ const OrderHistoryPage = lazy(() => import('./pages/OrderHistoryPage'));
 const DeliveryStatusPage = lazy(() => import('./pages/DeliveryStatusPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 const CustomerOrderPage = lazy(() => import('./pages/CustomerOrderPage'));
+const CashierPage = lazy(() => import('./pages/CashierPage')); // Assuming CashierPage is also lazy loaded
 const WaiterPage = lazy(() => import('./pages/WaiterPage'));
 const ComandaPage = lazy(() => import('./pages/ComandaPage'));
 const KitchenDisplayPage = lazy(() => import('./pages/KitchenDisplayPage'));
@@ -16,6 +17,7 @@ const ComandaHistoryPage = lazy(() => import('./pages/ComandaHistoryPage'));
 import { useAuth } from './hooks/useAuth';
 import { startListeningToNewLocations } from "./utils/firebase-listener";
 
+import ErrorBoundary from './components/ErrorBoundary'; // Import the ErrorBoundary component
 function App() {
   const { isLoggedIn, username, isAuthenticated } = useAuth();
   const { serviceFee } = useOrders();
@@ -75,7 +77,9 @@ function App() {
         <Route 
           path="/admin/:username" 
           element={
-            <AdminPage />
+            <ErrorBoundary> {/* Wrap AdminPage with ErrorBoundary */}
+              <AdminPage />
+            </ErrorBoundary>
           }
         />
         {/* Rota catch-all para páginas não encontradas */}

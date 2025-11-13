@@ -26,12 +26,12 @@ const KitchenPage: React.FC<KitchenPageProps> = ({ newOrders, updateOrderStatus 
   return (
     <div className="p-6 bg-gray-50 min-h-screen">
       <div className="flex items-center gap-4 mb-8">
-        <ChefHat className="h-10 w-10 text-gray-700" />
-        <div>
-          <h1 className="text-3xl font-bold text-gray-800">Painel da Cozinha</h1>
-          <p className="text-gray-600">Pedidos aguardando preparação. ({ordersToShow.length})</p>
+          <ChefHat className="h-10 w-10 text-gray-700" />
+          <div>
+            <h1 className="text-3xl font-bold text-gray-800">Painel da Cozinha</h1>
+            <p className="text-gray-600 mt-1">Pedidos aguardando preparação. ({ordersToShow.length})</p>
+          </div>
         </div>
-      </div>
 
       {ordersToShow.length === 0 ? (
         <div className="text-center py-20 bg-white rounded-lg shadow-sm">
@@ -40,32 +40,36 @@ const KitchenPage: React.FC<KitchenPageProps> = ({ newOrders, updateOrderStatus 
           <p className="text-gray-500 mt-2">Aguardando novos pedidos para começar a preparação!</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-          {ordersToShow.map(order => (
-            <div key={order.id} className="bg-white rounded-lg shadow-lg border-l-4 border-yellow-400 flex flex-col justify-between transition-all hover:shadow-xl hover:-translate-y-1">
-              <div className="p-5">
-                <div className="flex justify-between items-start mb-3">
-                  <h3 className="text-xl font-bold text-gray-800">Pedido #{order.id.substring(0, 6)}</h3>
-                  <div className="flex items-center gap-2 text-sm text-gray-500">
-                    <Clock size={16} />
-                    <span>{order.orderTime}</span>
+        <div className="overflow-x-auto overflow-y-hidden" style={{ transform: 'rotateX(180deg)' }}>
+          <div className="pb-4" style={{ minWidth: `${ordersToShow.length * 21}rem`, transform: 'rotateX(180deg)' }}>
+            <div className="grid grid-flow-col auto-cols-max gap-6">
+              {ordersToShow.map(order => (
+                <div key={order.id} className="bg-white rounded-lg shadow-lg border-l-4 border-yellow-400 flex flex-col justify-between transition-all hover:shadow-xl hover:-translate-y-1 w-80">
+                  <div className="p-5">
+                    <div className="flex justify-between items-start mb-3">
+                      <h3 className="text-xl font-bold text-gray-800">Pedido #{order.id.substring(0, 6)}</h3>
+                      <div className="flex items-center gap-2 text-sm text-gray-500">
+                        <Clock size={16} />
+                        <span>{order.orderTime}</span>
+                      </div>
+                    </div>
+                    <div className="border-t border-gray-200 my-3"></div>
+                    <ul className="space-y-2 text-gray-700">
+                      {order.items.map((item, index) => (
+                        <li key={index} className="flex justify-between items-center text-sm">
+                          <span><strong className="font-semibold">{item.quantity}x</strong> {item.name}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
+                  <button onClick={() => handleFinishOrder(order.id)} className="w-full bg-red-500 text-white font-bold py-3 px-4 rounded-b-lg hover:bg-red-600 transition-colors flex items-center justify-center gap-2">
+                    <CheckCircle size={18} />
+                    Finalizar Preparo
+                  </button>
                 </div>
-                <div className="border-t border-gray-200 my-3"></div>
-                <ul className="space-y-2 text-gray-700">
-                  {order.items.map((item, index) => (
-                    <li key={index} className="flex justify-between items-center text-sm">
-                      <span><strong className="font-semibold">{item.quantity}x</strong> {item.name}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <button onClick={() => handleFinishOrder(order.id)} className="w-full bg-red-500 text-white font-bold py-3 px-4 rounded-b-lg hover:bg-red-600 transition-colors flex items-center justify-center gap-2">
-                <CheckCircle size={18} />
-                Finalizar Preparo
-              </button>
+              ))}
             </div>
-          ))}
+          </div>
         </div>
       )}
 

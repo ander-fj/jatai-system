@@ -3,3 +3,7 @@ node_modules/
 Jatai-sistem-food/server/dhl-teste-327e8-firebase-adminsdk.json
 Jatai-sistem-food/server/*firebase*.json
 Jatai-sistem-food/server/*.json
+Jatai-sistem-food/server/firebase-adminsdk*.json
+# Firebase credentials
+firebase-credentials.json
+firebase-credentials.json

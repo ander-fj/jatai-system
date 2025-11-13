@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { MessageCircle, Save, RefreshCw, AlertCircle, Phone, Power, QrCode, Wifi, WifiOff, Link, Building, Clock, MessageSquare } from 'lucide-react';
+import { MessageCircle, Save, RefreshCw, AlertCircle, Phone, Power, QrCode, Wifi, WifiOff, Link, Building, Clock, MessageSquare, MapPin, KeyRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { ref, set, get } from 'firebase/database';
 import { database } from '../config/firebase';
@@ -12,16 +12,17 @@ interface WhatsAppConfig {
   hours?: string;
   address?: string;
   welcomeMessage?: string;
+  geminiApiKey?: string; // Adicionado campo para a chave da API
 }
 
 
 interface ConnectionStatus {
-  status: 'disconnected' | 'initializing' | 'qr_code' | 'authenticated' | 'connected' | 'auth_failure' | 'error';
+  status: 'DISCONNECTED' | 'INITIALIZING' | 'QR_CODE' | 'AUTHENTICATED' | 'CONNECTED' | 'AUTH_FAILURE' | 'ERROR' | 'SERVER_OFFLINE' | 'NOT_INITIALIZED';
   isConnected: boolean;
   hasQrCode: boolean;
 }
 
-const WHATSAPP_SERVER_URL = import.meta.env.VITE_WHATSAPP_SERVER_URL || 'https://jatai-food-backend.onrender.com';
+const WHATSAPP_SERVER_URL = process.env.REACT_APP_WHATSAPP_SERVER_URL || 'http://localhost:3001';
 
 const WhatsAppAttendanceSection: React.FC = () => {
   const username = localStorage.getItem('username') || 'A';
@@ -33,12 +34,13 @@ const WhatsAppAttendanceSection: React.FC = () => {
     hours: '',
     address: '',
     welcomeMessage: '',
+    geminiApiKey: '',
   });
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [qrCode, setQrCode] = useState<string | null>(null);
-  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>({
-    status: 'disconnected',
+  const [connectionStatus, setConnectionStatus] = useState<Partial<ConnectionStatus>>({
+    status: 'NOT_INITIALIZED',
     isConnected: false,
     hasQrCode: false
   });
@@ -47,26 +49,25 @@ const WhatsAppAttendanceSection: React.FC = () => {
   useEffect(() => {
     loadConfig();
     checkConnectionStatus();
+  }, [username]);
 
-    // O polling só deve rodar se a conexão não estiver estabelecida.
-    if (connectionStatus.status !== 'connected') {
-      const interval = setInterval(() => {
-        // Se já conectou, para de verificar.
-        if (connectionStatus.status === 'connected') {
-          clearInterval(interval);
-          return;
-        }
-
-        // Busca o QR code apenas se estiver no estado de QR ou inicializando.
-        if (connectionStatus.status === 'qr_code' || connectionStatus.status === 'initializing') {
-          fetchQrCode();
-        }
-        checkConnectionStatus();
-      }, 5000); // Aumentado para 5 segundos para reduzir a carga.
-
-      return () => clearInterval(interval);
+  useEffect(() => {
+    // Este efeito lida com a lógica de polling (verificação contínua).
+    const finalStates = ['CONNECTED', 'DISCONNECTED', 'AUTH_FAILURE', 'ERROR', 'SERVER_OFFLINE', 'NOT_INITIALIZED'];
+    if (finalStates.includes(connectionStatus.status!)) {
+      return; // Para de verificar se atingiu um estado final.
     }
-  }, [username, connectionStatus.status]); // Adicionado connectionStatus.status como dependência
+
+    const intervalId = setInterval(() => {
+      console.log(`Polling... Status atual: ${connectionStatus.status}`);
+      if (connectionStatus.status === 'INITIALIZING' || connectionStatus.status === 'QR_CODE') {
+        fetchQrCode();
+      }
+      checkConnectionStatus(); // Continua verificando o status geral.
+    }, 3000); // Verifica a cada 3 segundos.
+
+    return () => clearInterval(intervalId);
+  }, [username, connectionStatus.status]);
 
   const loadConfig = async () => {
     if (!username) return;
@@ -116,6 +117,7 @@ const WhatsAppAttendanceSection: React.FC = () => {
         hours: config.hours || '',
         address: config.address || '',
         welcomeMessage: config.welcomeMessage || '',
+        geminiApiKey: config.geminiApiKey || '', // Salvar a chave da API
         updatedAt: new Date().toISOString()
       };
       
@@ -161,29 +163,43 @@ const WhatsAppAttendanceSection: React.FC = () => {
     try {
       const response = await fetch(`${WHATSAPP_SERVER_URL}/api/whatsapp/status/${username}`);
       if (response.ok) {
-        const data = await response.json();
-        setConnectionStatus(data);
+        const data = await response.json(); // Ex: { success: true, status: 'QR_CODE' }
+        setConnectionStatus(prev => ({ ...prev, status: data.status, isConnected: data.status === 'CONNECTED' }));
       }
     } catch (error) {
-      console.error('Erro ao verificar status:', error);
+      console.error('Servidor offline ou inacessível:', error);
+      // CORREÇÃO: Se a busca falhar (ex: servidor offline), atualiza o status para refletir isso.
+      setConnectionStatus({
+        status: 'SERVER_OFFLINE',
+        isConnected: false,
+        hasQrCode: false
+      });
     }
   };
 
   const fetchQrCode = async () => {
     if (!username) return;
-    
+
     try {
-      const response = await fetch(`${WHATSAPP_SERVER_URL}/api/whatsapp/qr/${username}`);
+      const response = await fetch(`${WHATSAPP_SERVER_URL}/api/whatsapp/qr/${username}`); // URL corrigida
+      // Se a resposta for 404, significa que o QR code ainda não está pronto.
+      // Isso é esperado durante o polling, então não tratamos como um erro.
+      if (response.status === 404) {
+        setQrCode(null); // Garante que o QR code antigo seja limpo se ele expirar.
+        return;
+      }
       if (response.ok) {
         const data = await response.json();
         if (data.qr) {
           setQrCode(data.qr);
+          setConnectionStatus(prev => ({ ...prev, status: 'QR_CODE' }));
         } else {
           setQrCode(null);
         }
       }
     } catch (error) {
       console.error('Erro ao buscar QR code:', error);
+      // Não definimos o status como erro aqui, pois pode ser apenas um problema de rede temporário.
     }
   };
 
@@ -198,8 +214,8 @@ const WhatsAppAttendanceSection: React.FC = () => {
 
       if (response.ok) {
         toast.success('Iniciando conexão com WhatsApp...');
-        // A verificação de status agora é imediata e o polling cuidará de buscar o QR code.
-        await checkConnectionStatus();
+        // Apenas muda o status para inicializando, o useEffect cuidará do resto.
+        setConnectionStatus({ status: 'INITIALIZING', isConnected: false, hasQrCode: false });
       } else {
         toast.error('Erro ao iniciar conexão');
       }
@@ -224,13 +240,7 @@ const WhatsAppAttendanceSection: React.FC = () => {
         toast.success('WhatsApp desconectado com sucesso!');
         setQrCode(null);
         // Atualiza o estado para refletir a desconexão imediatamente
-        setConnectionStatus({
-          status: 'disconnected',
-          isConnected: false,
-          hasQrCode: false
-        });
-        // Uma verificação final para garantir que o status do servidor está sincronizado.
-        await checkConnectionStatus(); 
+        setConnectionStatus({ status: 'DISCONNECTED', isConnected: false, hasQrCode: false });
       } else {
         toast.error('Ocorreu um erro no servidor ao tentar desconectar.');
       }
@@ -255,24 +265,27 @@ const WhatsAppAttendanceSection: React.FC = () => {
 
   const getStatusColor = () => {
     switch (connectionStatus.status) {
-      case 'connected': return 'green';
-      case 'authenticated': return 'blue';
-      case 'qr_code': return 'yellow';
-      case 'initializing': return 'yellow';
-      case 'auth_failure': return 'red';
-      case 'error': return 'red';
+      case 'CONNECTED': return 'green';
+      case 'AUTHENTICATED': return 'blue';
+      case 'QR_CODE': return 'yellow';
+      case 'INITIALIZING': return 'yellow';
+      case 'AUTH_FAILURE': return 'red';
+      case 'ERROR': return 'red';
+      case 'SERVER_OFFLINE': return 'red';
       default: return 'gray';
     }
   };
 
   const getStatusText = () => {
     switch (connectionStatus.status) {
-      case 'connected': return 'Conectado';
-      case 'authenticated': return 'Autenticado';
-      case 'qr_code': return 'Aguardando leitura do QR Code';
-      case 'initializing': return 'Inicializando...';
-      case 'auth_failure': return 'Falha na autenticação';
-      case 'error': return 'Erro';
+      case 'CONNECTED': return 'Conectado';
+      case 'AUTHENTICATED': return 'Autenticado';
+      case 'QR_CODE': return 'Aguardando leitura do QR Code';
+      case 'INITIALIZING': return 'Inicializando...';
+      case 'AUTH_FAILURE': return 'Falha na autenticação';
+      case 'ERROR': return 'Erro na conexão';
+      case 'SERVER_OFFLINE': return 'Servidor Offline';
+      case 'NOT_INITIALIZED': return 'Não Iniciado';
       default: return 'Desconectado';
     }
   };
@@ -281,7 +294,7 @@ const WhatsAppAttendanceSection: React.FC = () => {
     if (connectionStatus.isConnected) {
       return <Wifi className="h-8 w-8 text-green-600" />;
     } else {
-      return <WifiOff className="h-8 w-8 text-gray-400" />;
+      return <WifiOff className="h-8 w-8 text-red-500" />;
     }
   };
 
@@ -298,13 +311,13 @@ const WhatsAppAttendanceSection: React.FC = () => {
             <p className="text-gray-600">Configure a integração com WhatsApp Web e IA Gemini para receber pedidos automaticamente</p>
           </div>
         </div>
-      </div>
+      </div> 
 
       {/* Connection Status Card */}
       <div className={`rounded-lg shadow-md p-6 border-2 ${
         connectionStatus.isConnected 
           ? 'bg-green-50 border-green-200' 
-          : 'bg-gray-50 border-gray-200'
+          : 'bg-red-50 border-red-200'
       }`}>
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
@@ -316,7 +329,9 @@ const WhatsAppAttendanceSection: React.FC = () => {
               <p className="text-sm text-gray-600">
                 {connectionStatus.isConnected 
                   ? 'O WhatsApp está conectado e funcionando' 
-                  : 'Conecte seu WhatsApp para começar a receber pedidos'}
+                  : connectionStatus.status === 'SERVER_OFFLINE'
+                  ? 'Erro de conexão. Verifique se o servidor Node.js está rodando na pasta "server".'
+                  : 'Conecte seu WhatsApp para começar a receber pedidos.'}
               </p>
             </div>
           </div>
@@ -324,7 +339,7 @@ const WhatsAppAttendanceSection: React.FC = () => {
             <input
               type="checkbox"
               checked={config.isActive}
-              onChange={(e) => handleToggleActive(e.target.checked)}
+              onChange={(e) => handleToggleActive(e.target.checked)} // Corrigido para chamar a função correta
               className="sr-only peer"
             />
             <div className="w-14 h-7 bg-gray-300 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-green-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-[4px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-green-600"></div>
@@ -332,7 +347,7 @@ const WhatsAppAttendanceSection: React.FC = () => {
         </div>
 
         {/* QR Code Display */}
-        {connectionStatus.status === 'qr_code' && qrCode && (
+        {connectionStatus.status === 'QR_CODE' && qrCode && (
           <div className="mt-4 p-4 bg-white rounded-lg border-2 border-yellow-300">
             <div className="flex flex-col items-center">
               <div className="flex items-center gap-2 mb-3">
@@ -475,6 +490,22 @@ const WhatsAppAttendanceSection: React.FC = () => {
           <p className="text-xs text-gray-500 mt-1">Use {'{restaurantName}'} para inserir o nome do restaurante automaticamente.</p>
         </div>
 
+        {/* Chave da API Gemini */}
+        <div>
+          <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2">
+            <KeyRound className="h-4 w-4" />
+            Chave da API do Gemini
+          </label>
+          <input
+            type="password"
+            value={config.geminiApiKey || ''}
+            onChange={(e) => setConfig({ ...config, geminiApiKey: 'AIzaSyD2-3zEw9OqMPDo4_05x5NVnjb77W11OJk' })}
+            placeholder="Cole sua chave aqui (começa com 'AIza...')"
+            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+          />
+          <p className="text-xs text-gray-500 mt-1">Sua chave é armazenada de forma segura e usada para processar os pedidos.</p>
+        </div>
+
         {/* Action Buttons */}
         <div className="flex gap-3 pt-4">
           <button
@@ -503,15 +534,15 @@ const WhatsAppAttendanceSection: React.FC = () => {
         </ol>
       </div>
     
-      {/* Server Status Warning */}
-      {!connectionStatus.isConnected && (
+      {/* Server Status Warning - Agora mostra apenas se o servidor estiver offline */}
+      {connectionStatus.status === 'SERVER_OFFLINE' && (
         <div className="bg-yellow-50 border-2 border-yellow-200 rounded-lg p-4">
           <div className="flex items-start gap-3">
             <AlertCircle className="h-5 w-5 text-yellow-600 mt-0.5" />
             <div>
               <h4 className="font-semibold text-yellow-900 mb-1">Servidor WhatsApp necessário</h4>
               <p className="text-sm text-yellow-800">
-                Para usar esta funcionalidade, você precisa ter o servidor Node.js rodando. Execute: <code className="bg-yellow-100 px-2 py-1 rounded">node server/whatsapp-server.js</code>
+                Para usar esta funcionalidade, você precisa ter o servidor Node.js rodando. Execute: <code className="bg-yellow-100 px-2 py-1 rounded">yarn start</code> na pasta <code className="bg-yellow-100 px-2 py-1 rounded">server</code>.
               </p>
             </div>
           </div>

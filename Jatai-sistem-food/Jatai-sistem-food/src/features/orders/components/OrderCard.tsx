@@ -59,24 +59,20 @@ const OrderCard: React.FC<OrderCardProps> = ({
   };
 
   const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'Novo':
+    switch (status.toLowerCase()) {
+      case 'novo':
         return 'bg-blue-100 text-blue-800';
-      case 'Próximos':
-      case 'proximos':
-      case 'PROXIMOS':
-      case 'Proximos':
-      case 'proximos':
+      case 'próximos':
         return 'bg-orange-100 text-orange-800';
-      case 'Preparando':
+      case 'preparando':
         return 'bg-yellow-100 text-yellow-800';
-      case 'Pronto para Entrega':
+      case 'pronto para entrega':
         return 'bg-indigo-100 text-indigo-800';
-      case 'A caminho':
+      case 'a caminho':
         return 'bg-purple-100 text-purple-800';
-      case 'Entregue':
+      case 'entregue':
         return 'bg-green-100 text-green-800';
-      case 'Cancelado':
+      case 'cancelado':
         return 'bg-red-100 text-red-800';
       default:
         return 'bg-gray-100 text-gray-800';
@@ -84,24 +80,20 @@ const OrderCard: React.FC<OrderCardProps> = ({
   };
 
   const getCollapsedBackgroundColor = (status: string) => {
-    switch (status) {
-      case 'Novo':
+    switch (status.toLowerCase()) {
+      case 'novo':
         return 'bg-blue-200';
-      case 'Próximos':
-      case 'proximos':
-      case 'PROXIMOS':
-      case 'Proximos':
-      case 'proximos':
+      case 'próximos':
         return 'bg-orange-200';
-      case 'Preparando':
+      case 'preparando':
         return 'bg-yellow-200';
-      case 'Pronto para Entrega':
+      case 'pronto para entrega':
         return 'bg-indigo-200';
-      case 'A caminho':
+      case 'a caminho':
         return 'bg-purple-200';
-      case 'Entregue':
+      case 'entregue':
         return 'bg-green-200';
-      case 'Cancelado':
+      case 'cancelado':
         return 'bg-red-200';
       default:
         return 'bg-gray-200';

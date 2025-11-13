@@ -3,7 +3,7 @@ import { MessageCircle, Save, RefreshCw, CheckCircle, AlertCircle, Phone, Bot, P
 import { toast } from 'sonner';
 import { ref, set, get } from 'firebase/database';
 import { database } from '../config/firebase';
-import QRCode from 'qrcode';
+
 
 
 interface WhatsAppConfig {

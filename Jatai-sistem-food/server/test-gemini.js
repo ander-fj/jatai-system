@@ -25,7 +25,8 @@ async function testModels() {
       const text = response.text();
       console.log(`✅ ${modelName} - FUNCIONA!`);
     } catch (error) {
-      console.log(`❌ ${modelName} - ${error.message.substring(0, 80)}`);
+      // Removido o substring para mostrar a mensagem de erro completa
+      console.log(`❌ ${modelName} - ${error.message}`);
     }
   }
 }

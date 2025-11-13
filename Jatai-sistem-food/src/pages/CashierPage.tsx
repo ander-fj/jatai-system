@@ -22,27 +22,37 @@ const CashierPage: React.FC<CashierPageProps> = ({ orders, updateOrderStatus }) 
     return orders.filter(order => order.status !== 'Pago' && order.status !== 'Cancelado');
   }, [orders]);
 
-  const salaoOrders = useMemo(() => {
-    return unpaidOrders.filter(order => 
-      order.address === 'Consumo no local' &&
-      ((order.customerName || '').toLowerCase().includes(searchTerm.toLowerCase()) || (order.id || '').includes(searchTerm))
-    );
+  const { salaoOrders, outrosOrders, totalSalao, totalOutros } = useMemo(() => {
+    const salao: Order[] = [];
+    const outros: Order[] = [];
+    let salaoTotal = 0;
+    let outrosTotal = 0;
+
+    for (const order of unpaidOrders) {
+      const nameMatch = (order.customerName || '').toLowerCase().includes(searchTerm.toLowerCase());
+      const idMatch = (order.id || '').includes(searchTerm);
+
+      if (order.address === 'Consumo no local') {
+        if (nameMatch || idMatch) {
+          salao.push(order);
+          salaoTotal += order.total || 0;
+        }
+      } else {
+        const phoneMatch = (order.phone || '').includes(searchTerm);
+        if (nameMatch || idMatch || phoneMatch) {
+          outros.push(order);
+          outrosTotal += order.total || 0;
+        }
+      }
+    }
+
+    return { 
+      salaoOrders: salao, 
+      outrosOrders: outros, 
+      totalSalao: salaoTotal, 
+      totalOutros: outrosTotal 
+    };
   }, [unpaidOrders, searchTerm]);
-
-  const outrosOrders = useMemo(() => {
-    return unpaidOrders.filter(order => 
-      order.address !== 'Consumo no local' &&
-      ((order.customerName || '').toLowerCase().includes(searchTerm.toLowerCase()) || (order.id || '').includes(searchTerm) || (order.phone || '').includes(searchTerm))
-    );
-  }, [unpaidOrders, searchTerm]);
-
-  const totalSalao = useMemo(() => {
-    return salaoOrders.reduce((acc, order) => acc + (order.total || 0), 0);
-  }, [salaoOrders]);
-
-  const totalOutros = useMemo(() => {
-    return outrosOrders.reduce((acc, order) => acc + (order.total || 0), 0);
-  }, [outrosOrders]);
 
   const openPaymentModal = (orderId: string) => {
     setSelectedOrderForPayment(orderId);

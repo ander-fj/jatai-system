@@ -700,7 +700,7 @@ export default function AdminOrdersMap({
 
       const filteredOrders = allOrdersToProcess.filter((order: Order) => {
         const isAssigned = !!order.assignedTo || !!order.deliveryPerson;
-        const isDelivered = order.status === 'Entregue';
+        const isFinalized = order.status === 'Entregue' || order.status === 'Cancelado' || order.status === 'Pago';
         const isSalonOrder = order.address === 'Consumo no local';
 
         // Pedidos do salão não devem aparecer no mapa
@@ -708,29 +708,19 @@ export default function AdminOrdersMap({
           return false;
         }
 
-        if (orderFilter === 'all') return !isDelivered;
-        if (orderFilter === 'assigned') return isAssigned && !isDelivered;
-        if (orderFilter === 'unassigned') return !isAssigned && !isDelivered;
-        if (orderFilter === 'delivered') return isDelivered;
+        if (orderFilter === 'all') return !isFinalized;
+        if (orderFilter === 'assigned') return isAssigned && !isFinalized;
+        if (orderFilter === 'unassigned') return !isAssigned && !isFinalized;
+        if (orderFilter === 'delivered') return order.status === 'Entregue';
         return false;
       });
 
       const processOrderMarkers = async (orderData: Order) => {
-        // Usar a posição do pedido da prop 'orders' ou do 'realtimeOrders' como fallback
-        const position = orderData.currentPosition || realtimeOrders[orderData.id]?.currentPosition;
-        // Log detalhado para depuração
-        console.log(`📦 Processando pedido ${orderData.id} para o mapa:`, { 
-          status: orderData.status,
-          orderDataCurrentPosition: orderData.currentPosition,
-          realtimeOrdersFallback: realtimeOrders[orderData.id]?.currentPosition,
-          resolvedPosition: position,
-          lat: position?.lat,
-          lng: position?.lng
-        });
+        let finalPosition = null;
 
-        let finalPosition = position;
-        // Se for um pedido entregue e não tiver posição, tenta geocodificar o endereço
-        if (!finalPosition && orderData.status === 'Entregue' && orderData.address) {
+        // Sempre geocodificar o endereço para garantir a posição correta no mapa de roteirização.
+        // Isso evita usar coordenadas antigas ou de pedidos anteriores.
+        if (orderData.address && orderData.address !== 'Consumo no local') {
           console.log(`🗺️ Pedido entregue sem coordenadas. Geocodificando endereço para: ${orderData.address}`);
           const geocodedPosition = await geocodeAddress(orderData.address);
           finalPosition = geocodedPosition;

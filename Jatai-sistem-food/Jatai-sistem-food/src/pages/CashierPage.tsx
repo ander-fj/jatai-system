@@ -10,6 +10,7 @@ interface CashierPageProps {
 }
 
 const CashierPage: React.FC<CashierPageProps> = ({ orders, updateOrderStatus }) => {
+  const [activeTab, setActiveTab] = useState<'salao' | 'outros'>('salao');
   const [searchTerm, setSearchTerm] = useState('');
 
   // Estados para controlar o modal de pagamento
@@ -21,15 +22,37 @@ const CashierPage: React.FC<CashierPageProps> = ({ orders, updateOrderStatus }) 
     return orders.filter(order => order.status !== 'Pago' && order.status !== 'Cancelado');
   }, [orders]);
 
-  const salaoOrders = useMemo(() => {
-    return unpaidOrders.filter(order => 
-      order.address === 'Consumo no local' &&
-      ((order.customerName || '').toLowerCase().includes(searchTerm.toLowerCase()) || (order.id || '').includes(searchTerm))
-    );
+  const { salaoOrders, outrosOrders, totalSalao, totalOutros } = useMemo(() => {
+    const salao: Order[] = [];
+    const outros: Order[] = [];
+    let salaoTotal = 0;
+    let outrosTotal = 0;
+
+    for (const order of unpaidOrders) {
+      const nameMatch = (order.customerName || '').toLowerCase().includes(searchTerm.toLowerCase());
+      const idMatch = (order.id || '').includes(searchTerm);
+
+      if (order.address === 'Consumo no local') {
+        if (nameMatch || idMatch) {
+          salao.push(order);
+          salaoTotal += order.total || 0;
+        }
+      } else {
+        const phoneMatch = (order.phone || '').includes(searchTerm);
+        if (nameMatch || idMatch || phoneMatch) {
+          outros.push(order);
+          outrosTotal += order.total || 0;
+        }
+      }
+    }
+
+    return { 
+      salaoOrders: salao, 
+      outrosOrders: outros, 
+      totalSalao: salaoTotal, 
+      totalOutros: outrosTotal 
+    };
   }, [unpaidOrders, searchTerm]);
-  const totalSalao = useMemo(() => {
-    return salaoOrders.reduce((acc, order) => acc + (order.total || 0), 0);
-  }, [outrosOrders]);
 
   const openPaymentModal = (orderId: string) => {
     setSelectedOrderForPayment(orderId);
@@ -38,7 +61,7 @@ const CashierPage: React.FC<CashierPageProps> = ({ orders, updateOrderStatus }) 
 
   const handleConfirmPayment = (method: PaymentMethod) => {
     if (selectedOrderForPayment) {
-      updateOrderStatus(selectedOrderForPayment, 'Pago', method);
+      updateOrderStatus(selectedOrderForPayment, 'Entregue', method);
       setIsPaymentModalOpen(false);
       setSelectedOrderForPayment(null);
     } else {
@@ -103,6 +126,25 @@ const CashierPage: React.FC<CashierPageProps> = ({ orders, updateOrderStatus }) 
     <div className="p-6 bg-gray-50 min-h-full">
       <h2 className="text-2xl font-bold mb-6 text-gray-800">Caixa - Cobrança de Pedidos</h2>
 
+      <div className="mb-6">
+        <div className="flex border-b">
+          <button
+            onClick={() => setActiveTab('salao')}
+            className={`flex items-center gap-2 py-3 px-6 font-medium transition-colors ${activeTab === 'salao' ? 'border-b-2 border-red-600 text-red-600' : 'text-gray-500 hover:text-gray-700'}`}
+          >
+            <Utensils size={18} />
+            Salão
+          </button>
+          <button
+            onClick={() => setActiveTab('outros')}
+            className={`flex items-center gap-2 py-3 px-6 font-medium transition-colors ${activeTab === 'outros' ? 'border-b-2 border-red-600 text-red-600' : 'text-gray-500 hover:text-gray-700'}`}
+          >
+            <Truck size={18} />
+            Outros (Delivery/Retirada)
+          </button>
+        </div>
+      </div>
+
       {/* Resumo Financeiro */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
@@ -116,9 +158,20 @@ const CashierPage: React.FC<CashierPageProps> = ({ orders, updateOrderStatus }) 
             </div>
           </div>
         </div>
+        <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
+          <div className="flex items-center">
+            <div className="p-3 bg-blue-100 rounded-full mr-4">
+              <Truck className="h-6 w-6 text-blue-600" />
+            </div>
+            <div>
+              <p className="text-sm text-gray-500">Total a Receber (Outros)</p>
+              <p className="text-2xl font-bold text-gray-800">{formatCurrency(totalOutros)}</p>
+            </div>
+          </div>
+        </div>
         <div className="bg-green-600 text-white p-4 rounded-lg shadow-sm">
           <p className="text-sm opacity-80">Total Geral a Receber</p>
-          <p className="text-2xl font-bold">{formatCurrency(totalSalao)}</p>
+          <p className="text-2xl font-bold">{formatCurrency(totalSalao + totalOutros)}</p>
         </div>
       </div>
 
@@ -134,7 +187,8 @@ const CashierPage: React.FC<CashierPageProps> = ({ orders, updateOrderStatus }) 
       </div>
 
       <div>
-        {renderOrderList(salaoOrders)}
+        {activeTab === 'salao' && renderOrderList(salaoOrders)}
+        {activeTab === 'outros' && renderOrderList(outrosOrders)}
       </div>
 
       <PaymentModal
