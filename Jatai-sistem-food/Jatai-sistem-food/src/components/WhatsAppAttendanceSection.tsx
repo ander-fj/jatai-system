@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { MessageCircle, Save, RefreshCw, AlertCircle, Phone, Power, QrCode, Wifi, WifiOff, Link, Building, Clock, MessageSquare, MapPin, KeyRound } from 'lucide-react';
+import { MessageCircle, Save, RefreshCw, AlertCircle, Phone, Power, QrCode, Wifi, WifiOff, Link, Building, Clock, MessageSquare, MapPin } from 'lucide-react';
 import { toast } from 'sonner';
 import { ref, set, get } from 'firebase/database';
 import { database } from '../config/firebase';
@@ -12,7 +12,7 @@ interface WhatsAppConfig {
   hours?: string;
   address?: string;
   welcomeMessage?: string;
-  geminiApiKey?: string; // Adicionado campo para a chave da API
+
 }
 
 
@@ -34,7 +34,7 @@ const WhatsAppAttendanceSection: React.FC = () => {
     hours: '',
     address: '',
     welcomeMessage: '',
-    geminiApiKey: '',
+
   });
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -60,10 +60,15 @@ const WhatsAppAttendanceSection: React.FC = () => {
 
     const intervalId = setInterval(() => {
       console.log(`Polling... Status atual: ${connectionStatus.status}`);
-      if (connectionStatus.status === 'INITIALIZING' || connectionStatus.status === 'QR_CODE') {
+      
+      // A verificação de status lida com a atualização de INITIALIZING para QR_CODE.
+      checkConnectionStatus();
+
+      // Busca a imagem do QR Code apenas quando o status já for QR_CODE.
+      // Isso evita o erro 404 no console enquanto o servidor ainda está inicializando.
+      if (connectionStatus.status === 'QR_CODE') {
         fetchQrCode();
       }
-      checkConnectionStatus(); // Continua verificando o status geral.
     }, 3000); // Verifica a cada 3 segundos.
 
     return () => clearInterval(intervalId);
@@ -117,13 +122,34 @@ const WhatsAppAttendanceSection: React.FC = () => {
         hours: config.hours || '',
         address: config.address || '',
         welcomeMessage: config.welcomeMessage || '',
-        geminiApiKey: config.geminiApiKey || '', // Salvar a chave da API
+
         updatedAt: new Date().toISOString()
       };
       
       // Salvar em whatsappConfig
       const whatsappConfigRef = ref(database, `tenants/${username}/whatsappConfig`);
       await set(whatsappConfigRef, dataToSave);
+
+      // --- INÍCIO DA ALTERAÇÃO ---
+      // Envia os dados para o backend (whatsapp-server.js) para atualizar o assistente em tempo real.
+      // Mapeia os nomes dos campos do frontend para os nomes esperados pelo backend.
+      const dataForBackend = {
+        nome: dataToSave.restaurantName,
+        whatsapp: dataToSave.phoneNumber,
+        horario: dataToSave.hours,
+        endereco: dataToSave.address,
+        cardapioLink: dataToSave.menuUrl,
+        mensagemBoasVindas: dataToSave.welcomeMessage,
+      };
+
+      await fetch(`${WHATSAPP_SERVER_URL}/api/config/update`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(dataForBackend),
+      });
+      // --- FIM DA ALTERAÇÃO ---
 
       console.log('💾 Dados a salvar:', dataToSave);
       
@@ -490,21 +516,7 @@ const WhatsAppAttendanceSection: React.FC = () => {
           <p className="text-xs text-gray-500 mt-1">Use {'{restaurantName}'} para inserir o nome do restaurante automaticamente.</p>
         </div>
 
-        {/* Chave da API Gemini */}
-        <div>
-          <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2">
-            <KeyRound className="h-4 w-4" />
-            Chave da API do Gemini
-          </label>
-          <input
-            type="password"
-            value={config.geminiApiKey || ''}
-            onChange={(e) => setConfig({ ...config, geminiApiKey: 'AIzaSyD2-3zEw9OqMPDo4_05x5NVnjb77W11OJk' })}
-            placeholder="Cole sua chave aqui (começa com 'AIza...')"
-            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
-          />
-          <p className="text-xs text-gray-500 mt-1">Sua chave é armazenada de forma segura e usada para processar os pedidos.</p>
-        </div>
+
 
         {/* Action Buttons */}
         <div className="flex gap-3 pt-4">
